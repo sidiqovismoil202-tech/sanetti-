@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Men's clothing item sold in the store (shirt or jacket).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Product display name in Uzbek.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Product category: koylak (shirt) or kurtka (jacket).",
+          "enum": ["koylak", "kurtka"]
+        },
+        "price": {
+          "type": "integer",
+          "description": "Price in UZS (so'm)."
+        },
+        "sizes": {
+          "type": "array",
+          "description": "Available sizes (S-XXXL for shirts, 46-56 for jackets)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Product fabric, fit, and care description.",
+          "maxLength": 1500
+        },
+        "imageData": {
+          "type": "string",
+          "description": "Compressed image data URL or bundled asset path.",
+          "minLength": 5,
+          "maxLength": 450000,
+          "pattern": "^(/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$"
+        },
+        "inStock": {
+          "type": "boolean",
+          "description": "Whether the product is available or sold out (tugadi)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who created or updated this product.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "price",
+        "sizes",
+        "description",
+        "imageData",
+        "inStock",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer cash-on-delivery order containing PII (admin-read only).",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "description": "Human-readable order code.",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^MRD-[0-9A-Z]{6}$"
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer full name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer phone number.",
+          "minLength": 7,
+          "maxLength": 25,
+          "pattern": "^[+0-9 ()\\-]+$"
+        },
+        "customerAddress": {
+          "type": "string",
+          "description": "Delivery address.",
+          "minLength": 5,
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Ordered clothing items with size, quantity, and unit price (max 20)."
+        },
+        "totalAmount": {
+          "type": "integer",
+          "description": "Total order amount in UZS (so'm)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Cash on delivery only.",
+          "enum": ["naqd"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Order fulfillment status.",
+          "enum": ["yangi", "tasdiqlandi", "yetkazildi"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "customerName",
+        "customerPhone",
+        "customerAddress",
+        "items",
+        "totalAmount",
+        "paymentMethod",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmailSettings": {
+      "title": "EmailSettings",
+      "description": "Public EmailJS client identifiers configured by admin.",
+      "type": "object",
+      "properties": {
+        "serviceId": {
+          "type": "string",
+          "description": "EmailJS Service ID.",
+          "maxLength": 120
+        },
+        "templateId": {
+          "type": "string",
+          "description": "EmailJS Template ID.",
+          "maxLength": 120
+        },
+        "publicKey": {
+          "type": "string",
+          "description": "EmailJS Public Key.",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["serviceId", "templateId", "publicKey", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": {
+        "$ref": "#/entities/Product"
+      },
+      "description": "Publicly readable catalog of men's shirts and jackets; writable strictly by admin."
+    },
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Customer orders. Public create-only; read, list, update, delete strictly restricted to admin."
+    },
+    "/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/EmailSettings"
+      },
+      "description": "EmailJS public identifiers (only doc 'emailjs'). Readable by checkout flow, writable strictly by admin."
+    }
+  }
+}

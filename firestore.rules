@@ -1,0 +1,223 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'sidiqovismoil202@gmail.com';
+    }
+
+    function isValidImageData(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 450000
+        && (
+          (url.size() <= 200 && url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$'))
+          || (url.size() > 30 && url[0:23] == 'data:image/jpeg;base64,')
+          || (url.size() > 30 && url[0:22] == 'data:image/png;base64,')
+          || (url.size() > 30 && url[0:23] == 'data:image/webp;base64,')
+        );
+    }
+
+    function isValidProductSizes(category, sizes) {
+      return sizes is list
+        && sizes.size() <= 6
+        && (
+          (category == 'koylak' && sizes.hasOnly(['S', 'M', 'L', 'XL', 'XXL', 'XXXL']))
+          || (category == 'kurtka' && sizes.hasOnly(['46', '48', '50', '52', '54', '56']))
+        );
+    }
+
+    function isValidProduct(data) {
+      return data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.category is string
+        && data.category in ['koylak', 'kurtka']
+        && data.price is int
+        && data.price >= 1000
+        && data.price <= 100000000
+        && isValidProductSizes(data.category, data.sizes)
+        && data.description is string
+        && data.description.size() <= 1500
+        && isValidImageData(data.imageData)
+        && data.inStock is bool
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map
+        && item.keys().hasAll(['productId', 'name', 'category', 'size', 'quantity', 'unitPrice'])
+        && item.keys().hasOnly(['productId', 'name', 'category', 'size', 'quantity', 'unitPrice'])
+        && isValidId(item.productId)
+        && item.name is string
+        && item.name.size() >= 1
+        && item.name.size() <= 120
+        && item.category is string
+        && item.category in ['koylak', 'kurtka']
+        && item.size is string
+        && (
+          (item.category == 'koylak' && item.size in ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'])
+          || (item.category == 'kurtka' && item.size in ['46', '48', '50', '52', '54', '56'])
+        )
+        && item.quantity is int
+        && item.quantity >= 1
+        && item.quantity <= 50
+        && item.unitPrice is int
+        && item.unitPrice >= 1000
+        && item.unitPrice <= 100000000;
+    }
+
+    function isValidOrder(data) {
+      return data.orderNumber is string
+        && data.orderNumber.size() >= 10
+        && data.orderNumber.size() <= 16
+        && data.orderNumber.matches('^MRD-[0-9A-Z]{6}$')
+        && data.customerName is string
+        && data.customerName.size() >= 2
+        && data.customerName.size() <= 100
+        && data.customerPhone is string
+        && data.customerPhone.size() >= 7
+        && data.customerPhone.size() <= 25
+        && data.customerPhone.matches('^[+0-9 ()\\-]+$')
+        && data.customerAddress is string
+        && data.customerAddress.size() >= 5
+        && data.customerAddress.size() <= 300
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 20
+        && isValidOrderItem(data.items[0])
+        && data.totalAmount is int
+        && data.totalAmount >= 1000
+        && data.totalAmount <= 2000000000
+        && data.paymentMethod == 'naqd'
+        && data.status is string
+        && data.status in ['yangi', 'tasdiqlandi', 'yetkazildi']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailSettings(data) {
+      return data.serviceId is string
+        && data.serviceId.size() <= 120
+        && data.templateId is string
+        && data.templateId.size() <= 120
+        && data.publicKey is string
+        && data.publicKey.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Products Collection (Public read, Admin-only write)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+
+      allow create: if isAdmin()
+        && isValidId(productId)
+        && incoming().keys().hasAll([
+          'name', 'category', 'price', 'sizes', 'description',
+          'imageData', 'inStock', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'name', 'category', 'price', 'sizes', 'description',
+          'imageData', 'inStock', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'price', 'sizes', 'description',
+          'imageData', 'inStock', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // 4. Orders Collection (Guest create-only, Admin-only read/update/delete)
+    match /orders/{orderId} {
+      allow get: if isAdmin() && isValidId(orderId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(orderId)
+        && incoming().keys().hasAll([
+          'orderNumber', 'customerName', 'customerPhone', 'customerAddress',
+          'items', 'totalAmount', 'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'orderNumber', 'customerName', 'customerPhone', 'customerAddress',
+          'items', 'totalAmount', 'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidOrder(incoming())
+        && incoming().status == 'yangi'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // 5. Store EmailJS Settings (Single doc readable by checkout, writable by Admin)
+    match /settings/{settingId} {
+      allow get: if settingId == 'emailjs';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && settingId == 'emailjs'
+        && incoming().keys().hasAll(['serviceId', 'templateId', 'publicKey', 'updatedAt'])
+        && incoming().keys().hasOnly(['serviceId', 'templateId', 'publicKey', 'updatedAt'])
+        && isValidEmailSettings(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && settingId == 'emailjs'
+        && isValidEmailSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'serviceId', 'templateId', 'publicKey', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}

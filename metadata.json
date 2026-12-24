@@ -1,0 +1,6 @@
+{
+  "name": "MARDON — Erkaklar kiyimi",
+  "description": "Erkaklar ko'ylaklari va kurtkalari uchun zamonaviy onlayn do'kon. Yetkazib berilganda naqd to'lov.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
